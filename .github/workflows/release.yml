@@ -14,7 +14,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Existing tag to publish (leave empty to only build artifacts)"
+        description: "Tag to publish (created at this commit if it does not exist; leave empty to only build artifacts)"
         required: false
         default: ""
         type: string
@@ -117,6 +117,20 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
+          # A manual run may ask for a tag that has not been pushed yet
+          # (for example v1.0.0). Create it at the commit this run built, so
+          # that publishing does not require a separate `git push` of the tag.
+          if ! gh api "repos/${GITHUB_REPOSITORY}/git/ref/tags/${VERSION}" >/dev/null 2>&1; then
+            if [ "${GITHUB_EVENT_NAME}" = "workflow_dispatch" ]; then
+              echo "Creating tag ${VERSION} at ${GITHUB_SHA}"
+              gh api --method POST "repos/${GITHUB_REPOSITORY}/git/refs" \
+                -f ref="refs/tags/${VERSION}" -f sha="${GITHUB_SHA}" >/dev/null
+            else
+              echo "tag ${VERSION} does not exist in ${GITHUB_REPOSITORY}" >&2
+              exit 1
+            fi
+          fi
+
           if gh release view "${VERSION}" --repo "${GITHUB_REPOSITORY}" >/dev/null 2>&1; then
             # A re-run of the workflow for the same tag replaces the assets.
             gh release upload "${VERSION}" dist/* \

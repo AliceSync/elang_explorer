@@ -71,7 +71,8 @@ The workflow can also be dispatched manually (Actions → Release → Run workfl
 
 - with `tag` empty it builds the six archives and keeps them as workflow
   artifacts (no release), which is the quickest way to check every target;
-- with an existing `tag` it also publishes that GitHub Release. Targets are the matrix in `release.yml`; delete or add
+- with a `tag` it also publishes that GitHub Release, creating the tag at the
+  built commit when it does not exist yet. Targets are the matrix in `release.yml`; delete or add
 entries there to change them. Builds are unsigned; macOS users may need to allow
 the binary in System Settings or clear the quarantine flag.
 

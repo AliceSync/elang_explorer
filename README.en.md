@@ -81,7 +81,7 @@ git tag -a v0.2.0 -m "v0.2.0"
 git push origin v0.2.0
 ```
 
-You can also run Actions → **Release** → Run workflow. With `tag` empty it only builds and keeps the archives as workflow artifacts (handy for checking every target); fill in an existing tag to also publish a release.
+You can also run Actions → **Release** → Run workflow. With `tag` empty it only builds and keeps the archives as workflow artifacts (handy for checking every target); fill in a tag to publish a release, creating the tag at the built commit if it does not exist yet.
 
 Developer/verification tools:
 

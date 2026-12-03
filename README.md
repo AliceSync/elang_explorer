@@ -81,7 +81,7 @@ git tag -a v0.2.0 -m "v0.2.0"
 git push origin v0.2.0
 ```
 
-也可以手动运行：Actions → **Release** → Run workflow。`tag` 留空时只编译并把压缩包保留为 workflow artifacts（方便验证多平台编译）；填入已存在的 tag 才会同时发布 Release。
+也可以手动运行：Actions → **Release** → Run workflow。`tag` 留空时只编译并把压缩包保留为 workflow artifacts（方便验证多平台编译）；填入 tag 时会在当前提交上自动创建该 tag（若尚不存在）并发布 Release。
 
 开发/验证用的 headless 工具：
 

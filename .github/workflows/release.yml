@@ -1,0 +1,130 @@
+# Build release binaries for every supported OS/arch, and optionally publish
+# them as a GitHub Release.
+#
+# - Push a tag like `v0.2.0`: builds everything and creates the release.
+# - Run the workflow manually: builds everything and keeps the archives as
+#   workflow artifacts. Fill in `tag` to also publish a release for an
+#   existing tag.
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing tag to publish (leave empty to only build artifacts)"
+        required: false
+        default: ""
+        type: string
+
+permissions:
+  contents: write
+
+env:
+  # mygo is pure Go: every target cross-compiles from the Linux runner without
+  # a C toolchain or GTK/WebView development headers.
+  CGO_ENABLED: "0"
+  VERSION: ${{ github.event.inputs.tag || (github.ref_type == 'tag' && github.ref_name) || format('dev-run{0}', github.run_number) }}
+
+jobs:
+  build:
+    name: build ${{ matrix.goos }}/${{ matrix.goarch }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Desktop platforms supported by mygo's native UI.
+          - { goos: linux,   goarch: amd64 }
+          - { goos: linux,   goarch: arm64 }
+          - { goos: windows, goarch: amd64 }
+          - { goos: windows, goarch: arm64 }
+          - { goos: darwin,  goarch: amd64 }
+          - { goos: darwin,  goarch: arm64 }
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Build and package
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="${VERSION}"
+          name="elang-explorer-${version}-${{ matrix.goos }}-${{ matrix.goarch }}"
+          binary="elang-explorer"
+          if [ "${{ matrix.goos }}" = "windows" ]; then
+            binary="elang-explorer.exe"
+          fi
+
+          GOOS=${{ matrix.goos }} GOARCH=${{ matrix.goarch }} \
+            go build -trimpath -buildvcs=false \
+              -ldflags "-s -w -X main.version=${version}" \
+              -o "${binary}" .
+
+          mkdir -p "dist/${name}"
+          cp "${binary}" "dist/${name}/"
+          cp README.md README.en.md LICENSE docs/FORMAT.md "dist/${name}/"
+
+          if [ "${{ matrix.goos }}" = "windows" ]; then
+            (cd dist && zip -qr "${name}.zip" "${name}")
+            rm -rf "dist/${name}"
+          else
+            (cd dist && tar -czf "${name}.tar.gz" "${name}")
+            rm -rf "dist/${name}"
+          fi
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: elang-explorer-${{ matrix.goos }}-${{ matrix.goarch }}
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 7
+
+  # Publishing only happens for a tag push, or a manual run with a tag filled
+  # in; a plain manual run stops after the build and keeps the artifacts.
+  release:
+    name: publish release
+    needs: build
+    if: ${{ github.event_name == 'push' || github.event.inputs.tag != '' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Checksums
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd dist
+          sha256sum *.tar.gz *.zip > SHA256SUMS
+          cat SHA256SUMS
+
+      - name: Publish GitHub Release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if gh release view "${VERSION}" --repo "${GITHUB_REPOSITORY}" >/dev/null 2>&1; then
+            # A re-run of the workflow for the same tag replaces the assets.
+            gh release upload "${VERSION}" dist/* \
+              --repo "${GITHUB_REPOSITORY}" --clobber
+          else
+            gh release create "${VERSION}" dist/* \
+              --repo "${GITHUB_REPOSITORY}" \
+              --title "${VERSION}" \
+              --generate-notes \
+              --verify-tag
+          fi

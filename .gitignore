@@ -1,0 +1,15 @@
+# Build outputs
+/elang-explorer
+/elang-dump
+*.exe
+
+# Local JSON dumps
+/dns.json
+/*.dump.json
+
+# Python caches from verify/
+__pycache__/
+*.pyc
+
+# OS noise
+.DS_Store
